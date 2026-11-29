@@ -27,8 +27,8 @@ def generate_answer(model, question, options, placeholder):
             placeholder, ollama_client.stream_chat(model, messages, options), model
         )
     except ollama_client.OllamaError as exc:
-        placeholder.empty()
         result["error"] = str(exc)
+        placeholder.error(result["error"])  # affiché tout de suite dans la colonne du modèle
     return result
 
 
