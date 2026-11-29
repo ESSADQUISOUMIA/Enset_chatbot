@@ -79,6 +79,91 @@ def _params_caption(options):
             f"tokens max {options['num_predict']}.")
 
 
+def _rounded(value):
+    return round(value, 2) if isinstance(value, (int, float)) else None
+
+
+def _build_summary_rows(comparisons):
+    rows = []
+    for comparison in comparisons:
+        for result in comparison.get("results", []):
+            metrics = result.get("metrics") or {}
+            hardware = metrics.get("hardware") or {}
+            rows.append({
+                "Date": comparison.get("created_at", ""),
+                "Question": comparison.get("question", ""),
+                "Modèle": result.get("model", "Inconnu"),
+                "État": "Erreur" if result.get("error") else "OK",
+                "Temps réponse (s)": _rounded(metrics.get("response_time_s")),
+                "TTFT (s)": _rounded(metrics.get("ttft_s")),
+                "Tokens générés": metrics.get("generated_tokens"),
+                "Tokens/s": _rounded(metrics.get("tokens_per_second")),
+                "CPU max (%)": _rounded(hardware.get("cpu_percent_peak")),
+                "RAM système max (Mo)": _rounded(hardware.get("system_ram_used_mb_peak")),
+                "RAM système max (%)": _rounded(hardware.get("system_ram_percent_peak")),
+                "RAM chatbot max (Mo)": _rounded(hardware.get("process_ram_mb_peak")),
+                "GPU": hardware.get("gpu_name") or hardware.get("gpu_status") or "Non mesuré",
+                "GPU max (%)": _rounded(hardware.get("gpu_utilization_percent_peak")),
+                "VRAM max (Mo)": _rounded(hardware.get("gpu_memory_used_mb_peak")),
+                "VRAM totale (Mo)": _rounded(hardware.get("gpu_memory_total_mb")),
+            })
+    return rows
+
+
+def _build_chart_rows(comparison, metric_key, chart_label):
+    rows = []
+    for index, result in enumerate(comparison.get("results", [])):
+        if result.get("error"):
+            continue
+        metrics = result.get("metrics") or {}
+        value = metrics.get(metric_key)
+        if isinstance(value, (int, float)):
+            model = result.get("model", f"Modèle {index + 1}")
+            rows.append({
+                "Modèle": f"{model} ({chr(ord('A') + index)})",
+                chart_label: round(value, 2),
+            })
+    return rows
+
+
+def _to_column_data(rows):
+    if not rows:
+        return {}
+    return {key: [row.get(key) for row in rows] for key in rows[0]}
+
+
+def _render_metrics_summary(comparisons):
+    summary_rows = _build_summary_rows(comparisons)
+    if not summary_rows:
+        return
+
+    st.divider()
+    st.markdown("### Tableau récapitulatif des performances")
+    st.dataframe(_to_column_data(summary_rows), use_container_width=True, hide_index=True)
+
+    st.markdown("### Graphiques comparatifs")
+    st.caption("Les graphiques comparent les modèles de la dernière question identique.")
+    chart_metrics = (
+        ("response_time_s", "Temps de réponse (s)"),
+        ("ttft_s", "TTFT (s)"),
+        ("tokens_per_second", "Débit (tokens/s)"),
+    )
+    columns = st.columns(len(chart_metrics))
+    for column, (metric_key, chart_label) in zip(columns, chart_metrics):
+        with column:
+            st.markdown(f"**{chart_label}**")
+            chart_rows = _build_chart_rows(comparisons[0], metric_key, chart_label)
+            if chart_rows:
+                st.bar_chart(
+                    _to_column_data(chart_rows),
+                    x="Modèle",
+                    y=chart_label,
+                    height=240,
+                )
+            else:
+                st.info(f"Aucune mesure disponible pour {chart_label.lower()}.")
+
+
 # ------------------------------------------------------- point d'entrée
 def render_comparison_page(available_models, options):
     st.markdown('<div class="enset-kicker">Espace comparaison</div>', unsafe_allow_html=True)
@@ -155,3 +240,4 @@ def render_comparison_page(available_models, options):
         st.download_button("Exporter les comparaisons (JSON)",
                            data=json.dumps(history, ensure_ascii=False, indent=2),
                            file_name="comparaisons.json", mime="application/json")
+        _render_metrics_summary(history)

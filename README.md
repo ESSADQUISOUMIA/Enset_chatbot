@@ -26,6 +26,7 @@ Chatbot local Streamlit + Ollama avec les modèles `llama3.2` et `qwen:0.5b`.
 - Le nombre de tokens et le temps de génération proviennent des statistiques de fin de flux renvoyées par Ollama.
 - Pendant la génération, le moniteur relève les pics CPU, RAM système et RAM du chatbot avec `psutil`.
 - Sur une machine NVIDIA équipée de `nvidia-smi`, les pics d'utilisation GPU et de mémoire vidéo sont aussi affichés ; sinon l'indisponibilité du GPU est signalée.
+- Le mode Comparaison présente un tableau récapitulatif des mesures de la session et des graphiques de temps de réponse, TTFT et tokens/s pour la dernière question.
 
 ## Installation (Windows PowerShell)
 ```powershell
@@ -76,5 +77,6 @@ assets/logo.svg           logo
 9. Barre latérale : le statut Ollama indique le nombre de modèles installés ; le sélecteur ne propose que ces modèles.
 10. Changer de mode puis revenir sur Comparaison : la dernière comparaison est toujours affichée, les précédentes sont dans « Comparaisons précédentes ».
 11. Arrêter Ollama puis ouvrir Comparaison : message « Le service Ollama est inaccessible… », pas de plantage.
+12. Effectuer une comparaison : le tableau récapitule les mesures de la session et trois graphiques comparent temps de réponse, TTFT et débit pour la dernière question.
 
 Les discussions sont conservées pendant la session seulement (un rechargement F5 les efface : utiliser l'export).
