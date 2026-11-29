@@ -4,6 +4,7 @@ import streamlit as st
 from modules import conversations as conv_mgr
 from modules import interface as ui
 from modules import ollama_client
+from modules import performance
 from modules.styles import apply_styles
 
 st.set_page_config(page_title="ENSET Chatbot", layout="wide", initial_sidebar_state="expanded")
@@ -65,8 +66,8 @@ if mode == ui.MODE_COMPARE:
 
 # ------------------------------------------------------------ mode chat
 def token_stream(model, messages, opts):
-    """Morceaux de réponse du modèle ; les erreurs arrivent en OllamaError (message clair)."""
-    yield from ollama_client.stream_chat(model, messages, opts)
+    """Événements Ollama, y compris les statistiques du dernier événement."""
+    yield from ollama_client.stream_chat_events(model, messages, opts)
 
 
 conversation = conv_mgr.get_current_conversation()
@@ -95,15 +96,20 @@ if prompt and prompt.strip():
 
     with st.chat_message("assistant"):
         placeholder = st.empty()
+        metrics = performance.GenerationMetrics()
         try:
             answer = ui.stream_with_indicator(
                 placeholder,
-                token_stream(selected_model, conv_mgr.get_messages_for_model(), options),
+                performance.measure_stream(
+                    token_stream(selected_model, conv_mgr.get_messages_for_model(), options),
+                    metrics,
+                ),
                 selected_model,
             )
             if answer:
                 conv_mgr.add_message("assistant", answer, model=selected_model)
                 st.caption(f"Modèle : {selected_model}")
+                st.caption(performance.format_metrics(metrics))
         except Exception as exc:
             placeholder.empty()
             st.error(str(ollama_client.to_ollama_error(exc, selected_model)))

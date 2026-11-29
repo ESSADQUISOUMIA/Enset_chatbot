@@ -84,14 +84,17 @@ def get_installed_models():
 
 
 # --------------------------------------------------------- génération
-def stream_chat(model, messages, options=None):
-    """Générateur qui renvoie la réponse du modèle morceau par morceau.
-
-    Les erreurs (service arrêté, modèle absent, coupure en cours de génération)
-    sont relevées sous forme d'OllamaError avec un message clair.
-    """
+def stream_chat_events(model, messages, options=None):
+    """Générateur des événements Ollama, y compris les statistiques finales."""
     try:
-        for chunk in ollama.chat(model=model, messages=messages, options=options or {}, stream=True):
-            yield chunk["message"]["content"] if isinstance(chunk, dict) else chunk.message.content
+        yield from ollama.chat(model=model, messages=messages, options=options or {}, stream=True)
     except Exception as exc:
         raise to_ollama_error(exc, model) from exc
+
+
+def stream_chat(model, messages, options=None):
+    """Générateur compatible qui renvoie uniquement le texte de la réponse."""
+    for chunk in stream_chat_events(model, messages, options):
+        message = chunk.get("message") if isinstance(chunk, dict) else chunk.message
+        content = message.get("content", "") if isinstance(message, dict) else message.content
+        yield content or ""

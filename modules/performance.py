@@ -1,0 +1,75 @@
+"""Mesure des performances d'une génération Ollama."""
+from dataclasses import asdict, dataclass
+from time import perf_counter
+from typing import Any, Iterable, Iterator, Optional
+
+
+@dataclass
+class GenerationMetrics:
+    response_time_s: Optional[float] = None
+    generated_tokens: Optional[int] = None
+    generation_time_s: Optional[float] = None
+    tokens_per_second: Optional[float] = None
+
+    def to_dict(self):
+        return asdict(self)
+
+
+def _chunk_value(chunk: Any, name: str):
+    if isinstance(chunk, dict):
+        return chunk.get(name)
+    return getattr(chunk, name, None)
+
+
+def _chunk_content(chunk: Any) -> str:
+    message = _chunk_value(chunk, "message")
+    if message is None:
+        return ""
+    content = _chunk_value(message, "content")
+    return content or ""
+
+
+def measure_stream(chunks: Iterable[Any], metrics: GenerationMetrics) -> Iterator[str]:
+    """Yield response text while recording client duration and Ollama token stats."""
+    started_at = perf_counter()
+    generated_tokens = None
+    generation_duration_ns = None
+
+    try:
+        for chunk in chunks:
+            content = _chunk_content(chunk)
+            if content:
+                yield content
+
+            count = _chunk_value(chunk, "eval_count")
+            duration = _chunk_value(chunk, "eval_duration")
+            if count is not None:
+                generated_tokens = count
+            if duration is not None:
+                generation_duration_ns = duration
+    finally:
+        finished_at = perf_counter()
+        metrics.response_time_s = finished_at - started_at
+        if generated_tokens is not None:
+            metrics.generated_tokens = generated_tokens
+        if generation_duration_ns is not None and generation_duration_ns > 0:
+            metrics.generation_time_s = generation_duration_ns / 1_000_000_000
+        if metrics.generated_tokens is not None:
+            duration_s = metrics.generation_time_s or metrics.response_time_s
+            if duration_s and duration_s > 0:
+                metrics.tokens_per_second = metrics.generated_tokens / duration_s
+
+
+def format_metrics(metrics):
+    """Format a completed measurement for the Streamlit interface."""
+    if isinstance(metrics, GenerationMetrics):
+        metrics = metrics.to_dict()
+
+    values = []
+    if metrics.get("response_time_s") is not None:
+        values.append(f"Temps de réponse : {metrics['response_time_s']:.2f} s")
+    if metrics.get("generated_tokens") is not None:
+        values.append(f"Tokens générés : {metrics['generated_tokens']}")
+    if metrics.get("tokens_per_second") is not None:
+        values.append(f"Débit : {metrics['tokens_per_second']:.2f} tokens/s")
+    return " · ".join(values)

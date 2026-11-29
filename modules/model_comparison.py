@@ -11,24 +11,31 @@ import streamlit as st
 
 from modules import ollama_client
 from modules.interface import stream_with_indicator
+from modules import performance
 
 
 # ------------------------------------------------------------ génération
 def generate_answer(model, question, options, placeholder):
     """Envoie la question à un modèle et affiche la réponse en streaming.
 
-    Retourne un dictionnaire de résultat. La Personne 3 peut y ajouter ses
-    mesures (temps de réponse, TTFT, tokens/s) sans changer l'affichage.
+    Retourne la réponse et ses mesures, affichées sous la réponse.
     """
-    result = {"model": model, "answer": "", "error": None}
+    metrics = performance.GenerationMetrics()
+    result = {"model": model, "answer": "", "error": None, "metrics": None}
     messages = [{"role": "user", "content": question}]
     try:
         result["answer"] = stream_with_indicator(
-            placeholder, ollama_client.stream_chat(model, messages, options), model
+            placeholder,
+            performance.measure_stream(
+                ollama_client.stream_chat_events(model, messages, options), metrics
+            ),
+            model,
         )
     except ollama_client.OllamaError as exc:
         result["error"] = str(exc)
         placeholder.error(result["error"])  # affiché tout de suite dans la colonne du modèle
+    finally:
+        result["metrics"] = metrics.to_dict()
     return result
 
 
@@ -38,6 +45,8 @@ def _render_result(result):
         st.error(result["error"])
     else:
         st.markdown(result["answer"] or "*Aucune réponse générée.*")
+        if result.get("metrics"):
+            st.caption(performance.format_metrics(result["metrics"]))
 
 
 def _render_comparison(comparison):
@@ -113,7 +122,10 @@ def render_comparison_page(available_models, options):
                 with col:
                     with st.container(border=True):
                         st.markdown(f"#### {model}")
-                        results.append(generate_answer(model, question, options, st.empty()))
+                        result = generate_answer(model, question, options, st.empty())
+                        results.append(result)
+                        if not result["error"] and result.get("metrics"):
+                            st.caption(performance.format_metrics(result["metrics"]))
             history.insert(0, {
                 "question": question,
                 "options": dict(options),
