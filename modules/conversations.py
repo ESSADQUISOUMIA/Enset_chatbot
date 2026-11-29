@@ -66,7 +66,7 @@ def list_conversations():
 
 
 # -------------------------------------------------------------- messages
-def add_message(role, content, model=None):
+def add_message(role, content, model=None, metrics=None):
     """Ajoute un message à la conversation active.
 
     Retourne True si le titre vient d'être défini (1er message utilisateur).
@@ -75,6 +75,8 @@ def add_message(role, content, model=None):
     msg = {"role": role, "content": content}
     if role == "assistant" and model:
         msg["model"] = model
+    if role == "assistant" and metrics is not None:
+        msg["metrics"] = metrics
     conv["messages"].append(msg)
     if model:
         conv["model"] = model

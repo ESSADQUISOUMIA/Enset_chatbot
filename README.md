@@ -20,6 +20,11 @@ Chatbot local Streamlit + Ollama avec les modèles `llama3.2` et `qwen:0.5b`.
 - Gestion des erreurs avec des messages clairs : service arrêté (`ollama serve`), modèle absent (`ollama pull <modèle>`), erreur pendant la génération. Une erreur sur un modèle s'affiche dans sa colonne sans bloquer l'autre.
 - Historique des comparaisons de la session et export JSON (`comparaisons.json`).
 
+## Personne 3 — Performances
+- Chaque réponse affiche le temps total, le temps jusqu'au premier token (TTFT), le nombre de tokens générés et le débit en tokens/s.
+- Le TTFT est mesuré entre le début de la consommation du flux Ollama et son premier morceau de texte non vide.
+- Le nombre de tokens et le temps de génération proviennent des statistiques de fin de flux renvoyées par Ollama.
+
 ## Installation (Windows PowerShell)
 ```powershell
 python -m venv .venv
@@ -46,15 +51,15 @@ assets/logo.svg           logo
 ## Interfaces à préserver pour P2 et P3
 | Interface | Utilisée par |
 |---|---|
-| `conversations.add_message(role, content, model=None)` | app.py |
+| `conversations.add_message(role, content, model=None, metrics=None)` | app.py |
 | `conversations.get_messages_for_model()` | app.py, P2 |
 | `interface.stream_with_indicator(placeholder, chunks, model_name)` | app.py |
 | `interface.AVAILABLE_MODELS` | P2 (détection dynamique) |
 | `model_comparison.render_comparison_page(available_models, options)` | fournie par P2 |
-| `token_stream(model, messages, opts)` dans app.py | P3 (mesures TTFT, tokens/s) |
+| `performance.measure_stream(chunks, metrics)` | mesure la durée totale, le TTFT et les statistiques Ollama |
 | `ollama_client.stream_chat(model, messages, options)` | app.py, P2, P3 |
 | `ollama_client.get_installed_models()` / `check_service()` | app.py, P2 |
-| `model_comparison.generate_answer(model, question, options, placeholder)` → `{model, answer, error}` | P3 (ajout des mesures au résultat) |
+| `model_comparison.generate_answer(model, question, options, placeholder)` → `{model, answer, error, metrics}` | P3 |
 
 ## Tests manuels
 1. Envoyer une question : réponse en streaming, titre mis à jour, légende « Modèle : … ».

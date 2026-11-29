@@ -1,6 +1,7 @@
 
 import streamlit as st
 
+from modules.performance import format_metrics
 from modules.conversations import (
     create_conversation, delete_conversation, select_conversation,
     get_current_conversation, list_conversations, models_used,
@@ -99,6 +100,8 @@ def render_conversation_history(conversation):
             st.markdown(message["content"])
             if message.get("model"):
                 st.caption(f"Modèle : {message['model']}")
+            if message.get("metrics"):
+                st.caption(format_metrics(message["metrics"]))
     return None
 
 

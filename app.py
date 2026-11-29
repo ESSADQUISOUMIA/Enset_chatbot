@@ -107,9 +107,10 @@ if prompt and prompt.strip():
                 selected_model,
             )
             if answer:
-                conv_mgr.add_message("assistant", answer, model=selected_model)
+                conv_mgr.add_message(
+                    "assistant", answer, model=selected_model, metrics=metrics.to_dict()
+                )
                 st.caption(f"Modèle : {selected_model}")
-                st.caption(performance.format_metrics(metrics))
         except Exception as exc:
             placeholder.empty()
             st.error(str(ollama_client.to_ollama_error(exc, selected_model)))

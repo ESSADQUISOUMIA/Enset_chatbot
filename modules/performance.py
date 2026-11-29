@@ -7,6 +7,7 @@ from typing import Any, Iterable, Iterator, Optional
 @dataclass
 class GenerationMetrics:
     response_time_s: Optional[float] = None
+    ttft_s: Optional[float] = None
     generated_tokens: Optional[int] = None
     generation_time_s: Optional[float] = None
     tokens_per_second: Optional[float] = None
@@ -30,8 +31,9 @@ def _chunk_content(chunk: Any) -> str:
 
 
 def measure_stream(chunks: Iterable[Any], metrics: GenerationMetrics) -> Iterator[str]:
-    """Yield response text while recording client duration and Ollama token stats."""
+    """Yield response text while recording timings and Ollama token stats."""
     started_at = perf_counter()
+    first_token_at = None
     generated_tokens = None
     generation_duration_ns = None
 
@@ -39,6 +41,8 @@ def measure_stream(chunks: Iterable[Any], metrics: GenerationMetrics) -> Iterato
         for chunk in chunks:
             content = _chunk_content(chunk)
             if content:
+                if first_token_at is None:
+                    first_token_at = perf_counter()
                 yield content
 
             count = _chunk_value(chunk, "eval_count")
@@ -50,6 +54,8 @@ def measure_stream(chunks: Iterable[Any], metrics: GenerationMetrics) -> Iterato
     finally:
         finished_at = perf_counter()
         metrics.response_time_s = finished_at - started_at
+        if first_token_at is not None:
+            metrics.ttft_s = first_token_at - started_at
         if generated_tokens is not None:
             metrics.generated_tokens = generated_tokens
         if generation_duration_ns is not None and generation_duration_ns > 0:
@@ -68,6 +74,8 @@ def format_metrics(metrics):
     values = []
     if metrics.get("response_time_s") is not None:
         values.append(f"Temps de réponse : {metrics['response_time_s']:.2f} s")
+    if metrics.get("ttft_s") is not None:
+        values.append(f"TTFT : {metrics['ttft_s']:.2f} s")
     if metrics.get("generated_tokens") is not None:
         values.append(f"Tokens générés : {metrics['generated_tokens']}")
     if metrics.get("tokens_per_second") is not None:
