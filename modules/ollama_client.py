@@ -3,6 +3,7 @@
 Ce module ne fait aucun affichage Streamlit : il parle à Ollama et transforme
 les erreurs techniques en messages clairs, en français, pour l'interface.
 """
+import httpx  # installé avec ollama
 import ollama
 
 # Modèles présentés en premier dans les listes (ceux de l'étude comparative)
@@ -29,7 +30,8 @@ def to_ollama_error(exc, model=None):
     """Convertit n'importe quelle exception en OllamaError avec un message clair."""
     if isinstance(exc, OllamaError):
         return exc
-    if isinstance(exc, ConnectionError):
+    # ollama.list() lève ConnectionError, mais en streaming c'est httpx.ConnectError qui remonte
+    if isinstance(exc, (ConnectionError, httpx.ConnectError)):
         return OllamaUnavailableError(
             "Le service Ollama est inaccessible. Lancez l'application Ollama "
             "ou exécutez « ollama serve » dans un terminal, puis réessayez."
