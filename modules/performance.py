@@ -80,4 +80,41 @@ def format_metrics(metrics):
         values.append(f"Tokens générés : {metrics['generated_tokens']}")
     if metrics.get("tokens_per_second") is not None:
         values.append(f"Débit : {metrics['tokens_per_second']:.2f} tokens/s")
+
+    hardware = metrics.get("hardware")
+    if hardware:
+        if hardware.get("cpu_percent_peak") is not None:
+            values.append(f"CPU max : {hardware['cpu_percent_peak']:.1f} %")
+        if hardware.get("system_ram_used_mb_peak") is not None:
+            values.append(
+                f"RAM système max : {hardware['system_ram_used_mb_peak']:.0f} / "
+                f"{hardware['system_ram_total_mb']:.0f} Mo "
+                f"({hardware['system_ram_percent_peak']:.1f} %)"
+            )
+        if hardware.get("process_ram_mb_peak") is not None:
+            values.append(f"RAM chatbot max : {hardware['process_ram_mb_peak']:.0f} Mo")
+
+        gpu_utilization = hardware.get("gpu_utilization_percent_peak")
+        gpu_memory_used = hardware.get("gpu_memory_used_mb_peak")
+        if gpu_utilization is not None or gpu_memory_used is not None:
+            gpu_name = hardware.get("gpu_name") or "GPU"
+            gpu_details = [gpu_name]
+            if gpu_utilization is not None:
+                gpu_details.append(f"{gpu_utilization:.1f} %")
+            if gpu_memory_used is not None:
+                gpu_memory_total = hardware.get("gpu_memory_total_mb")
+                if gpu_memory_total is None:
+                    gpu_details.append(f"VRAM {gpu_memory_used:.0f} Mo")
+                else:
+                    gpu_details.append(
+                        f"VRAM {gpu_memory_used:.0f} / {gpu_memory_total:.0f} Mo"
+                    )
+            values.append("GPU max : " + " — ".join(gpu_details))
+        elif hardware.get("gpu_status"):
+            values.append(f"GPU : {hardware['gpu_status']}")
+        if hardware.get("gpu_status", "").startswith("Erreur"):
+            values.append(hardware["gpu_status"])
+
+        if hardware.get("psutil_error"):
+            values.append(f"Surveillance CPU/RAM : {hardware['psutil_error']}")
     return " · ".join(values)

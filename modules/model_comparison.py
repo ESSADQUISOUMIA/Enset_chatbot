@@ -10,6 +10,7 @@ from datetime import datetime
 import streamlit as st
 
 from modules import ollama_client
+from modules import hardware_monitor
 from modules.interface import stream_with_indicator
 from modules import performance
 
@@ -21,21 +22,26 @@ def generate_answer(model, question, options, placeholder):
     Retourne la réponse et ses mesures, affichées sous la réponse.
     """
     metrics = performance.GenerationMetrics()
+    monitor = hardware_monitor.HardwareMonitor()
     result = {"model": model, "answer": "", "error": None, "metrics": None}
     messages = [{"role": "user", "content": question}]
+    monitor.start()
     try:
-        result["answer"] = stream_with_indicator(
-            placeholder,
-            performance.measure_stream(
-                ollama_client.stream_chat_events(model, messages, options), metrics
-            ),
-            model,
-        )
-    except ollama_client.OllamaError as exc:
-        result["error"] = str(exc)
-        placeholder.error(result["error"])  # affiché tout de suite dans la colonne du modèle
+        try:
+            result["answer"] = stream_with_indicator(
+                placeholder,
+                performance.measure_stream(
+                    ollama_client.stream_chat_events(model, messages, options), metrics
+                ),
+                model,
+            )
+        except ollama_client.OllamaError as exc:
+            result["error"] = str(exc)
+            placeholder.error(result["error"])  # affiché tout de suite dans la colonne du modèle
     finally:
-        result["metrics"] = metrics.to_dict()
+        monitor.stop()
+    result["metrics"] = metrics.to_dict()
+    result["metrics"]["hardware"] = monitor.metrics.to_dict()
     return result
 
 

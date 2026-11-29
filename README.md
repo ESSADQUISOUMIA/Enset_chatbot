@@ -24,6 +24,8 @@ Chatbot local Streamlit + Ollama avec les modèles `llama3.2` et `qwen:0.5b`.
 - Chaque réponse affiche le temps total, le temps jusqu'au premier token (TTFT), le nombre de tokens générés et le débit en tokens/s.
 - Le TTFT est mesuré entre le début de la consommation du flux Ollama et son premier morceau de texte non vide.
 - Le nombre de tokens et le temps de génération proviennent des statistiques de fin de flux renvoyées par Ollama.
+- Pendant la génération, le moniteur relève les pics CPU, RAM système et RAM du chatbot avec `psutil`.
+- Sur une machine NVIDIA équipée de `nvidia-smi`, les pics d'utilisation GPU et de mémoire vidéo sont aussi affichés ; sinon l'indisponibilité du GPU est signalée.
 
 ## Installation (Windows PowerShell)
 ```powershell
@@ -44,6 +46,7 @@ modules/interface.py      sidebar, historique, export, indicateur de génératio
 modules/styles.py         thème CSS et logo
 modules/ollama_client.py  (P2) accès à Ollama : modèles installés, service, erreurs claires — aucun rendu
 modules/model_comparison.py (P2) page Comparaison des modèles
+modules/hardware_monitor.py (P3) mesure CPU/RAM avec psutil et GPU NVIDIA si disponible
 assets/logo.svg           logo 
 .streamlit/config.toml    couleurs des composants natifs
 ```

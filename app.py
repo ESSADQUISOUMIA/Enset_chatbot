@@ -2,6 +2,7 @@
 import streamlit as st
 
 from modules import conversations as conv_mgr
+from modules import hardware_monitor
 from modules import interface as ui
 from modules import ollama_client
 from modules import performance
@@ -97,22 +98,34 @@ if prompt and prompt.strip():
     with st.chat_message("assistant"):
         placeholder = st.empty()
         metrics = performance.GenerationMetrics()
+        answer = ""
+        generation_failed = False
+        monitor = hardware_monitor.HardwareMonitor()
+        monitor.start()
         try:
-            answer = ui.stream_with_indicator(
-                placeholder,
-                performance.measure_stream(
-                    token_stream(selected_model, conv_mgr.get_messages_for_model(), options),
-                    metrics,
-                ),
-                selected_model,
-            )
-            if answer:
-                conv_mgr.add_message(
-                    "assistant", answer, model=selected_model, metrics=metrics.to_dict()
+            try:
+                answer = ui.stream_with_indicator(
+                    placeholder,
+                    performance.measure_stream(
+                        token_stream(
+                            selected_model, conv_mgr.get_messages_for_model(), options
+                        ),
+                        metrics,
+                    ),
+                    selected_model,
                 )
-                st.caption(f"Modèle : {selected_model}")
-        except Exception as exc:
-            placeholder.empty()
-            st.error(str(ollama_client.to_ollama_error(exc, selected_model)))
-        else:
+            except Exception as exc:
+                generation_failed = True
+                placeholder.empty()
+                st.error(str(ollama_client.to_ollama_error(exc, selected_model)))
+        finally:
+            monitor.stop()
+        if answer:
+            measured_metrics = metrics.to_dict()
+            measured_metrics["hardware"] = monitor.metrics.to_dict()
+            conv_mgr.add_message(
+                "assistant", answer, model=selected_model, metrics=measured_metrics
+            )
+            st.caption(f"Modèle : {selected_model}")
+        if not generation_failed:
             st.rerun()  
