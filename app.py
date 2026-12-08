@@ -1,14 +1,29 @@
 
-import ollama
 import streamlit as st
 
 from modules import conversations as conv_mgr
+from modules import hardware_monitor
 from modules import interface as ui
+from modules import ollama_client
+from modules import performance
 from modules.styles import apply_styles
 
 st.set_page_config(page_title="ENSET Chatbot", layout="wide", initial_sidebar_state="expanded")
 apply_styles()
 conv_mgr.init_conversations()
+
+# ------------------------------------- détection des modèles installés (P2)
+# On remplace le contenu de la liste (et non la liste elle-même) pour que
+# interface.py voie aussi les modèles détectés.
+try:
+    installed = ollama_client.get_installed_models()
+    ollama_error = None if installed else (
+        "Ollama fonctionne, mais aucun modèle de conversation n'est installé. "
+        "Exemple : ollama pull llama3.2")
+except ollama_client.OllamaError as exc:
+    installed, ollama_error = [], str(exc)
+if installed:
+    ui.AVAILABLE_MODELS[:] = installed
 
 # Le modèle sélectionné doit toujours être valide avant l'affichage du sélecteur
 if st.session_state.get("selected_model") not in ui.AVAILABLE_MODELS:
@@ -16,9 +31,16 @@ if st.session_state.get("selected_model") not in ui.AVAILABLE_MODELS:
 
 mode = ui.render_conversation_sidebar()
 
+st.sidebar.divider()
+if ollama_error:
+    st.sidebar.error("Ollama : indisponible")
+    if mode == ui.MODE_CHAT:  # la page Comparaison affiche sa propre alerte
+        st.error(ollama_error)
+else:
+    st.sidebar.caption(f"Ollama : connecté — {len(installed)} modèle(s) installé(s)")
+
 # ------------------------------------------------ options de configuration
 with st.sidebar.expander("Paramètres du modèle", expanded=False):
-    # TODO (P2) : remplacer par la détection des modèles Ollama installés
     selected_model = st.selectbox("Modèle", ui.AVAILABLE_MODELS, key="selected_model")
     temperature = st.slider("Température", 0.0, 2.0, 0.7, 0.1)
     top_k = st.slider("Top-k", 1, 100, 40, 1)
@@ -45,10 +67,8 @@ if mode == ui.MODE_COMPARE:
 
 # ------------------------------------------------------------ mode chat
 def token_stream(model, messages, opts):
-    
-    for chunk in ollama.chat(model=model, messages=messages, options=opts, stream=True):
-        yield (chunk["message"]["content"] if isinstance(chunk, dict)
-               else chunk.message.content)
+    """Événements Ollama, y compris les statistiques du dernier événement."""
+    yield from ollama_client.stream_chat_events(model, messages, opts)
 
 
 conversation = conv_mgr.get_current_conversation()
@@ -77,19 +97,35 @@ if prompt and prompt.strip():
 
     with st.chat_message("assistant"):
         placeholder = st.empty()
+        metrics = performance.GenerationMetrics()
+        answer = ""
+        generation_failed = False
+        monitor = hardware_monitor.HardwareMonitor()
+        monitor.start()
         try:
-            answer = ui.stream_with_indicator(
-                placeholder,
-                token_stream(selected_model, conv_mgr.get_messages_for_model(), options),
-                selected_model,
+            try:
+                answer = ui.stream_with_indicator(
+                    placeholder,
+                    performance.measure_stream(
+                        token_stream(
+                            selected_model, conv_mgr.get_messages_for_model(), options
+                        ),
+                        metrics,
+                    ),
+                    selected_model,
+                )
+            except Exception as exc:
+                generation_failed = True
+                placeholder.empty()
+                st.error(str(ollama_client.to_ollama_error(exc, selected_model)))
+        finally:
+            monitor.stop()
+        if answer:
+            measured_metrics = metrics.to_dict()
+            measured_metrics["hardware"] = monitor.metrics.to_dict()
+            conv_mgr.add_message(
+                "assistant", answer, model=selected_model, metrics=measured_metrics
             )
-            if answer:
-                conv_mgr.add_message("assistant", answer, model=selected_model)
-                st.caption(f"Modèle : {selected_model}")
-        except Exception as exc:
-            placeholder.empty()
-            st.error("Impossible de contacter Ollama ou le modèle sélectionné. "
-                     "Vérifiez que le service est démarré et que le modèle est installé.")
-            st.caption(str(exc))
-        else:
+            st.caption(f"Modèle : {selected_model}")
+        if not generation_failed:
             st.rerun()  
